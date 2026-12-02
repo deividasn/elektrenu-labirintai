@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Požemių generatorius</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: kartografo stalas požemyje – šilta, paslaptinga, bet aiški vaikams ir tėčiui.
+   IDEA: senas požemio planas ant akmens stalo – kaip DK žemėlapis, kurį ką tik nupiešė Krivis.
+   PICTURE: pats žemėlapis, didelis, su rolėmis, kritiniu keliu, deglais ir padarais.
+   COLOUR and TYPE: tamsus bazaltas, žarijų oranžinė kaip akcentas, auksas kritiniam keliui; Alegreya SC + Alegreya Sans.
+   LAYOUT: plona antraštė, žemėlapis per visą plotį, po juo valdikliai ir legenda; telefone – stulpeliu. */
+:root{color-scheme:light dark;--bg:light-dark(#efe6d6,#14110f);--panel:light-dark(#e3d6bf,#1e1a17);--ink:light-dark(#2a1f17,#eee3d2);--mut:light-dark(#6d5a48,#a8977f);--line:light-dark(#c9b79a,#3a322b);--acc:#e8692a;--gold:#e9b949}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+header{padding:18px max(4vw,16px) 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+h1{font:700 clamp(28px,5vw,44px)/1.05 "Alegreya SC",serif;margin:0;text-wrap:balance}
+#vardas{color:var(--acc);font-size:18px;font-weight:500}
+.zem{margin:8px max(4vw,16px) 0;position:relative;height:min(70vh,760px);min-height:340px;border-radius:14px;overflow:hidden;background:#0d0b0a;box-shadow:0 1px 0 var(--line),0 18px 40px -24px #000}
+.zem canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.pad{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;padding:16px max(4vw,16px) 28px}
+.blok{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.eil{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+label{font-weight:500;font-size:15px;display:flex;flex-direction:column;gap:4px;flex:1 1 140px}
+input[type=number],select{font:16px "Alegreya Sans",sans-serif;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:30px}
+button{font:500 16px "Alegreya Sans",sans-serif;min-height:44px;padding:8px 16px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pag{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.jung{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:15px}
+.jung label{flex-direction:row;align-items:center;flex:none;font-weight:400}
+.jung input{width:20px;height:20px;accent-color:var(--acc)}
+.leg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:15px;margin:0;padding:0;list-style:none}
+.leg i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:7px;vertical-align:-2px}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}
+.stat div{background:var(--bg);border-radius:8px;padding:6px 10px}
+.stat b{display:block;font-size:22px;line-height:1.1}
+.stat span{font-size:13px;color:var(--mut)}
+p.maz{font-size:14px;color:var(--mut);margin:10px 0 0}
+@media(max-width:700px){.pad{grid-template-columns:minmax(0,1fr)}.zem{height:62vh}}
+</style>
+</head>
+<body>
+<header><h1>Požemių generatorius</h1><span id="vardas"></span></header>
+<div class="zem"><canvas id="c" aria-label="Sugeneruoto požemio žemėlapis"></canvas></div>
+<div class="pad">
+  <section class="blok">
+    <div class="eil">
+      <label>Sėkla<input type="number" id="seka" min="0" max="4294967295" inputmode="numeric"></label>
+      <label>Tema<select id="tema"></select></label>
+    </div>
+    <div class="eil">
+      <label>Kambariai: <span id="kv"></span><input type="range" id="kamb" min="6" max="60"></label>
+      <label>Kilpos: <span id="lv"></span><input type="range" id="kilp" min="0" max="60"></label>
+    </div>
+    <div class="eil">
+      <button class="pag" id="kitas">Naujas požemis</button>
+      <button id="diena">Dienos požemis</button>
+      <button id="kopij">Kopijuoti sėklą</button>
+    </div>
+    <div class="jung">
+      <label><input type="checkbox" id="rGraf" checked> Kambarių ryšiai</label>
+      <label><input type="checkbox" id="rKel" checked> Kelias iki boso</label>
+      <label><input type="checkbox" id="rPad" checked> Padarai</label>
+      <label><input type="checkbox" id="rDek" checked> Dekoracijos</label>
+      <label><input type="checkbox" id="rBfs"> Atstumas nuo įėjimo</label>
+    </div>
+  </section>
+  <section class="blok">
+    <ul class="leg" id="leg"></ul>
+    <div class="stat" id="stat"></div>
+    <p class="maz">Ta pati sėkla – tas pats požemis ir naršyklėje, ir Godot. Pagrindas – „Dungeon Forge“ (MIT).</p>
+  </section>
+</div>
+<script>
+{
+/**
+ * Požemių generatorius – bendras modulis Deivido žaidimams (Požemiai, Labirintai, Gelmės, Pelenai).
+ * Pagrindas: „Dungeon Forge“ (majidmanzarpour/threejs-procedural-dungeon, MIT, © 2026 Majid Manzarpour),
+ * licencija – LICENSE_dungeon_forge.txt. Paimta tik generavimo dalis (be three.js), temos ir rolės – lietuviškos.
+ *
+ * Grandinė: kambarių išbarstymas → atskyrimas → Delaunay → MST + kilpos → rolės pagal kritinį kelią
+ *           → koridorių iškirtimas į plytelių tinklelį → BFS patikra → dekoracijos (tik duomenys).
+ * Deterministinis: ta pati sėkla → tas pats požemis (mulberry32). GDScript kopija – generatorius.gd (tas pats rezultatas).
+ *
+ * Naudojimas:
+ *   import { generuoti, TUSCIA, GRINDYS, SIENA, BALA, ROLE } from './generatorius.js';
+ *   const d = generuoti({ seka: 12345, kambariai: 24, kilpos: 0.18, dekoras: 1, tema: 'lava' });
+ *   d.W, d.H, d.grid[y*d.W+x], d.rooms[i].type, d.entrance, d.boss, d.spawns, d.props, d.torches
+ */
+const VERSIJA = '0.1.0';
+
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeRng(seed){
+  const r = mulberry32(seed);
+  return {
+    f:(a,b)=> a + r()*(b-a),
+    i:(a,b)=> a + Math.floor(r()*(b-a+1)),
+    pick:(arr)=> arr[Math.floor(r()*arr.length)],
+    chance:(p)=> r() < p,
+    raw:r
+  };
+}
+
+const TUSCIA=0, GRINDYS=1, SIENA=2, BALA=3;
+const VOID=TUSCIA, FLOOR=GRINDYS, WALL=SIENA, POOL=BALA;
+/** Kambarių rolės: įėjimas, kova, elitas, lobis, aukuras (šventykla), bosas */
+const ROLE = { iejimas:'iejimas', kova:'kova', elitas:'elitas', lobis:'lobis', aukuras:'aukuras', bosas:'bosas' };
+const TYPE = { ENTRANCE:'iejimas', COMBAT:'kova', ELITE:'elitas', TREASURE:'lobis', SHRINE:'aukuras', BOSS:'bosas' };
+
+/** Temos – tik generavimui reikalingos vėliavos; spalvos/apšvietimas – žaidimo reikalas. */
+const TEMOS = {
+  ola:        { pavadinimas:'Senoji ola',  pools:null,
+                vardaiA:['Užmiršta','Senoji','Tylioji','Pamiršta','Gilioji'], vardaiB:['ola','urvas','slėptuvė','gelmė'] },
+  lava:       { pavadinimas:'Lavos gelmės', pools:{mode:0, amount:0.16, pits:2},
+                vardaiA:['Karštoji','Rusenanti','Ugninė','Pelenų','Žarijų'], vardaiB:['gelmė','kalvė','ola','krosnis'] },
+  ledas:      { pavadinimas:'Ledo rūmai',  pools:{mode:1, amount:0}, lakes:true, icicles:true,
+                vardaiA:['Ledinė','Šerkšnota','Sušalusi','Baltoji','Žiemos'], vardaiB:['salė','ola','pilis','gelmė'] },
+  katakombos: { pavadinimas:'Katakombos',  pools:{mode:3, amount:0.05, pits:1}, graveyards:true, bones:true,
+                vardaiA:['Prosenelių','Tamsioji','Šešėlių','Senųjų','Vėlių'], vardaiB:['katakombos','rūsiai','kapavietė','kriptos'] },
+  samanos:    { pavadinimas:'Samanų urvai', pools:{mode:2, amount:0.05, pits:1}, roots:true, shafts:true,
+                vardaiA:['Samanota','Žalioji','Šaknų','Nendrių','Miško'], vardaiB:['ola','urvai','pakalnė','gelmė'] }
+};
+const TEMU_RAKTAI = Object.keys(TEMOS);
+
+const VIETOS = ['Elektrėnų','Vievio','Kietaviškių','Semeliškių','Pastrėvio','Abromiškių','Beižionių','Kazokiškių'];
+function dungeonName(rng, th){
+  return rng.pick(th.vardaiA) + ' ' + rng.pick(VIETOS) + ' ' + rng.pick(th.vardaiB);
+}
+
+function atstumas(p,q){ const dx=p.x-q.x, dy=p.y-q.y; return Math.sqrt(dx*dx+dy*dy); }
+
+/* Delaunay (Bowyer–Watson) – nepakeista iš Dungeon Forge */
+function delaunay(pts){
+  const n = pts.length;
+  if(n < 2) return [];
+  if(n === 2) return [[0,1]];
+  const P = pts.map((p,i)=>({x:p.x + ((i*0.618033)%1)*1e-3, y:p.y + ((i*0.414213)%1)*1e-3, i}));
+  let minX=1e18,minY=1e18,maxX=-1e18,maxY=-1e18;
+  for(const p of P){ if(p.x<minX)minX=p.x; if(p.y<minY)minY=p.y; if(p.x>maxX)maxX=p.x; if(p.y>maxY)maxY=p.y; }
+  const dm = Math.max(maxX-minX, maxY-minY, 1), mx=(minX+maxX)/2, my=(minY+maxY)/2;
+  const s1={x:mx-30*dm,y:my-dm,i:-1}, s2={x:mx,y:my+30*dm,i:-2}, s3={x:mx+30*dm,y:my-dm,i:-3};
+  const mkTri=(a,b,c)=>{
+    const t=[a,b,c];
+    const d=2*(a.x*(b.y-c.y)+b.x*(c.y-a.y)+c.x*(a.y-b.y));
+    if(Math.abs(d)<1e-12){ t.ccx=0; t.ccy=0; t.r2=Infinity; return t; }
+    const a2=a.x*a.x+a.y*a.y, b2=b.x*b.x+b.y*b.y, c2=c.x*c.x+c.y*c.y;
+    t.ccx=(a2*(b.y-c.y)+b2*(c.y-a.y)+c2*(a.y-b.y))/d;
+    t.ccy=(a2*(c.x-b.x)+b2*(a.x-c.x)+c2*(b.x-a.x))/d;
+    t.r2=(a.x-t.ccx)*(a.x-t.ccx)+(a.y-t.ccy)*(a.y-t.ccy);
+    return t;
+  };
+  let tris=[mkTri(s1,s2,s3)];
+  for(const p of P){
+    const bad=[], edges=[];
+    for(const t of tris){ if((p.x-t.ccx)*(p.x-t.ccx)+(p.y-t.ccy)*(p.y-t.ccy) < t.r2) bad.push(t); }
+    for(const t of bad) for(let e=0;e<3;e++) edges.push([t[e],t[(e+1)%3]]);
+    const poly=[];
+    for(let i=0;i<edges.length;i++){
+      let shared=false;
+      for(let j=0;j<edges.length;j++){ if(i===j) continue;
+        const a=edges[i],b=edges[j];
+        if((a[0]===b[0]&&a[1]===b[1])||(a[0]===b[1]&&a[1]===b[0])){shared=true;break;}
+      }
+      if(!shared) poly.push(edges[i]);
+    }
+    tris = tris.filter(t=>!bad.includes(t));
+    for(const e of poly) tris.push(mkTri(e[0],e[1],p));
+  }
+  tris = tris.filter(t=>t[0].i>=0 && t[1].i>=0 && t[2].i>=0);
+  const seen=new Set(), out=[];
+  for(const t of tris) for(let e=0;e<3;e++){
+    const a=t[e].i, b=t[(e+1)%3].i, lo=Math.min(a,b), hi=Math.max(a,b), k=lo*4096+hi;
+    if(!seen.has(k)){ seen.add(k); out.push([lo,hi]); }
+  }
+  return out;
+}
+
+/* Generatorius – algoritmas nepakeistas, tik rolių/temų vardai lietuviški */
+function tryGenerate(seed, params){
+  const rng = makeRng(seed);
+  const N = params.roomCount;
+  const TH = TEMOS[params.themeKey] || TEMOS.ola;
+
+  /* -- 1. scatter -- */
+  const R = Math.sqrt(N) * 4.6;
+  const rooms = [];
+  const large = [];
+  for(let i=0;i<N;i++){
+    const t = rng.raw();
+    let w,h,arch;
+    if(t<0.45){ arch='s'; w=rng.i(5,7);  h=rng.i(5,7); }
+    else if(t<0.85){ arch='m'; w=rng.i(8,12); h=rng.i(8,12); }
+    else { arch='l'; w=rng.i(13,18); h=rng.i(13,18); large.push(i); }
+    const st = rng.raw();
+    const shape = st<0.60 ? 'rect' : (st<0.82 ? 'ellipse' : 'oct');
+    const ang = rng.f(0, Math.PI*2), rad = R*Math.sqrt(rng.raw());
+    rooms.push({ id:i, cx:Math.cos(ang)*rad, cy:Math.sin(ang)*rad, w, h, arch, shape,
+      sx0:Math.cos(ang)*rad, sy0:Math.sin(ang)*rad,
+      type:TYPE.COMBAT, depth:0, difficulty:0.2, degree:0 });
+  }
+  while(large.length < 2){
+    const j = rng.i(0, N-1);
+    if(rooms[j].arch !== 'l'){ rooms[j].arch='l'; rooms[j].w=rng.i(13,18); rooms[j].h=rng.i(13,18); rooms[j].shape='rect'; large.push(j); }
+  }
+
+  /* -- 2. separate -- */
+  const PAD = 2;
+  { const CX=new Float64Array(N), CY=new Float64Array(N), HW=new Float64Array(N), HH=new Float64Array(N);
+    for(let i=0;i<N;i++){ CX[i]=rooms[i].cx; CY[i]=rooms[i].cy; HW[i]=rooms[i].w/2+PAD/2; HH[i]=rooms[i].h/2+PAD/2; }
+    for(let iter=0; iter<300; iter++){
+      let moved = false;
+      for(let i=0;i<N;i++) for(let j=i+1;j<N;j++){
+        const ox = HW[i]+HW[j] - Math.abs(CX[i]-CX[j]);
+        if(ox<=0) continue;
+        const oy = HH[i]+HH[j] - Math.abs(CY[i]-CY[j]);
+        if(oy<=0) continue;
+        moved = true;
+        if(ox < oy){ const s = CX[i] <= CX[j] ? -1 : 1; CX[i] += s*ox/2; CX[j] -= s*ox/2; }
+        else       { const s = CY[i] <= CY[j] ? -1 : 1; CY[i] += s*oy/2; CY[j] -= s*oy/2; }
+      }
+      if(!moved) break;
+    }
+    for(let i=0;i<N;i++){ rooms[i].cx = Math.round(CX[i]); rooms[i].cy = Math.round(CY[i]); }
+  }
+
+  /* -- 3. graph: Delaunay -> MST -> loops -- */
+  const centers = rooms.map(r=>({x:r.cx, y:r.cy}));
+  let delEdges = delaunay(centers);
+  if(delEdges.length === 0){ delEdges = []; for(let i=0;i<N-1;i++) delEdges.push([i,i+1]); }
+  const elen = e => atstumas(centers[e[0]], centers[e[1]]);
+
+  const adj = Array.from({length:N},()=>[]);
+  delEdges.forEach((e,idx)=>{ const w=elen(e); adj[e[0]].push({b:e[1],w,idx}); adj[e[1]].push({b:e[0],w,idx}); });
+  const inT = new Uint8Array(N); inT[0]=1; let inCount=1;
+  const mstIdx = new Set();
+  while(inCount < N){
+    let best=null;
+    for(let a=0;a<N;a++) if(inT[a]) for(const e of adj[a]) if(!inT[e.b] && (!best || e.w<best.w)) best=e;
+    if(!best) break;
+    inT[best.b]=1; inCount++; mstIdx.add(best.idx);
+  }
+  if(inCount < N) return { valid:false, stats:{} };
+
+  let mstLenSum=0; for(const i of mstIdx) mstLenSum += elen(delEdges[i]);
+  const mstMean = mstLenSum / Math.max(1, mstIdx.size);
+
+  const edges = [];
+  delEdges.forEach((e,idx)=>{
+    if(mstIdx.has(idx)) edges.push({a:e[0], b:e[1], isLoop:false, isCritical:false});
+    else if(elen(e) < mstMean*2.2 && rng.chance(params.loopChance))
+      edges.push({a:e[0], b:e[1], isLoop:true, isCritical:false});
+  });
+  for(const e of edges){ rooms[e.a].degree++; rooms[e.b].degree++; }
+
+  /* leaf guard: dungeons need dead ends — prune loop edges until >=3 leaves */
+  if(N >= 20){
+    let leafCount = 0;
+    for(let i=0;i<N;i++) if(rooms[i].degree===1) leafCount++;
+    while(leafCount < 3){
+      let bi=-1, bs=-1;
+      for(let i=0;i<edges.length;i++){
+        const e=edges[i]; if(!e.isLoop) continue;
+        const s=(rooms[e.a].degree===2?1:0)+(rooms[e.b].degree===2?1:0);
+        const L=atstumas(centers[e.a], centers[e.b]);
+        const score = s*10000 + L;
+        if(score>bs){ bs=score; bi=i; }
+      }
+      if(bi<0) break;
+      const e=edges[bi];
+      if(--rooms[e.a].degree===1) leafCount++;
+      if(--rooms[e.b].degree===1) leafCount++;
+      edges.splice(bi,1);
+    }
+  }
+
+  /* -- 4. semantics before carving -- */
+  const gAdj = Array.from({length:N},()=>[]);
+  edges.forEach((e,i)=>{ gAdj[e.a].push({b:e.b,i}); gAdj[e.b].push({b:e.a,i}); });
+
+  let boss = 0; for(let i=1;i<N;i++) if(rooms[i].w*rooms[i].h > rooms[boss].w*rooms[boss].h) boss = i;
+
+  const distFrom = src => {
+    const D = new Int32Array(N).fill(-1); D[src]=0; const q=[src];
+    for(let h=0; h<q.length; h++){ const a=q[h]; for(const e of gAdj[a]) if(D[e.b]<0){ D[e.b]=D[a]+1; q.push(e.b); } }
+    return D;
+  };
+  const dB = distFrom(boss);
+  let entrance = -1, bestD = -1;
+  for(let i=0;i<N;i++) if(i!==boss && rooms[i].degree===1 && dB[i]>bestD){ bestD=dB[i]; entrance=i; }
+  if(entrance < 0){ for(let i=0;i<N;i++) if(i!==boss && dB[i]>bestD){ bestD=dB[i]; entrance=i; } }
+
+  const dE = distFrom(entrance);
+  let maxDepth = 1; for(let i=0;i<N;i++) if(dE[i]>maxDepth) maxDepth = dE[i];
+  rooms.forEach((r,i)=>{ r.depth = Math.max(0,dE[i]); r.difficulty = Math.min(1, 0.15 + 0.85*(r.depth/maxDepth)); });
+  rooms[entrance].type = TYPE.ENTRANCE; rooms[entrance].difficulty = 0;
+  rooms[boss].type = TYPE.BOSS; rooms[boss].difficulty = 1;
+
+  const par = new Int32Array(N).fill(-1), pe = new Int32Array(N).fill(-1);
+  { const q=[entrance], vis=new Uint8Array(N); vis[entrance]=1;
+    for(let h=0; h<q.length; h++){ const a=q[h];
+      for(const e of gAdj[a]) if(!vis[e.b]){ vis[e.b]=1; par[e.b]=a; pe[e.b]=e.i; q.push(e.b); } } }
+  const critRooms = new Set(); let critLen = 0;
+  for(let c=boss; c!==-1; c=par[c]){ critRooms.add(c); if(pe[c]>=0){ edges[pe[c]].isCritical=true; critLen++; } if(c===entrance) break; }
+
+  const leaves = [];
+  for(let i=0;i<N;i++) if(i!==entrance && i!==boss && rooms[i].degree===1) leaves.push(i);
+  leaves.sort((a,b)=>rooms[b].depth-rooms[a].depth);
+  leaves.slice(0,4).forEach(i=>{ rooms[i].type = TYPE.TREASURE; });
+
+  const shrineC = [];
+  for(let i=0;i<N;i++){ const r=rooms[i];
+    if(r.type===TYPE.COMBAT && !critRooms.has(i) && r.depth>maxDepth*0.3 && r.depth<maxDepth*0.85) shrineC.push(i); }
+  for(let k=0; k<2 && shrineC.length>0; k++){
+    const j = shrineC.splice(rng.i(0,shrineC.length-1),1)[0]; rooms[j].type = TYPE.SHRINE;
+  }
+  const eliteC = [];
+  for(const i of critRooms){ const r=rooms[i];
+    if(r.type===TYPE.COMBAT && r.depth>=maxDepth*0.55 && r.depth<=maxDepth*0.85) eliteC.push(i); }
+  eliteC.sort((a,b)=>rooms[a].depth-rooms[b].depth);
+  for(let k=0;k<Math.min(2,eliteC.length);k++) rooms[eliteC[eliteC.length-1-k]].type = TYPE.ELITE;
+
+  /* -- 4.5 theme room mutations (generation-aware) -- */
+  if(TH.lakes){
+    const lc = [];
+    for(let i=0;i<N;i++){ const r=rooms[i];
+      if((r.type===TYPE.COMBAT || r.type===TYPE.ELITE) && Math.min(r.w,r.h)>=9) lc.push(i); }
+    for(let k=0; k<2 && lc.length>0; k++) rooms[lc.splice(rng.i(0,lc.length-1),1)[0]].lake = true;
+  }
+  if(TH.graveyards){
+    const gc = [];
+    for(let i=0;i<N;i++){ const r=rooms[i];
+      if(r.type===TYPE.COMBAT && r.shape!=='ellipse' && Math.min(r.w,r.h)>=8) gc.push(i); }
+    for(let k=0; k<3 && gc.length>0; k++) rooms[gc.splice(rng.i(0,gc.length-1),1)[0]].grave = true;
+  }
+
+  /* -- 5. carve + rasterize -- */
+  let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+  for(const r of rooms){
+    minX=Math.min(minX, r.cx - Math.ceil(r.w/2)); maxX=Math.max(maxX, r.cx + Math.ceil(r.w/2));
+    minY=Math.min(minY, r.cy - Math.ceil(r.h/2)); maxY=Math.max(maxY, r.cy + Math.ceil(r.h/2));
+  }
+  const PADG = 5, offX = PADG - minX, offY = PADG - minY;
+  const W = (maxX-minX) + PADG*2 + 1, H = (maxY-minY) + PADG*2 + 1;
+  for(const r of rooms){ r.cx += offX; r.cy += offY; r.sx0 += offX; r.sy0 += offY; }
+
+  const grid = new Uint8Array(W*H);
+  const roomId = new Int16Array(W*H).fill(-1);
+  const corridor = new Uint8Array(W*H);
+  const idx = (x,y)=> y*W + x;
+  const inB = (x,y)=> x>=0 && y>=0 && x<W && y<H;
+
+  for(const r of rooms){
+    const rx=r.w/2, ry=r.h/2, sh=r.shape, ch=Math.min(rx,ry)*0.55;
+    const irx2=1/(rx*rx), iry2=1/(ry*ry);
+    const y0=Math.max(0,Math.floor(r.cy-ry)), y1=Math.min(H-1,Math.ceil(r.cy+ry));
+    const x0=Math.max(0,Math.floor(r.cx-rx)), x1=Math.min(W-1,Math.ceil(r.cx+rx));
+    for(let y=y0;y<=y1;y++){
+      const dy=y-r.cy, ady=Math.abs(dy), row=y*W;
+      if(ady>ry) continue;
+      for(let x=x0;x<=x1;x++){
+        const dx=x-r.cx, adx=Math.abs(dx);
+        if(adx>rx) continue;
+        let ok=true;
+        if(sh==='ellipse') ok = dx*dx*irx2 + dy*dy*iry2 <= 1.0;
+        else if(sh==='oct') ok = adx<=rx-ch || ady<=ry-ch || (adx-(rx-ch))+(ady-(ry-ch)) <= ch;
+        if(ok){ const c=row+x; grid[c]=FLOOR; roomId[c]=r.id; }
+      }
+    }
+  }
+
+  const stamp = (x,y)=>{ if(inB(x,y) && grid[idx(x,y)]!==FLOOR){ grid[idx(x,y)]=FLOOR; corridor[idx(x,y)]=1; } };
+  const offs = w => w===1?[0] : (w===2?[0,1] : [-1,0,1]);
+  const hLine=(x0,x1,y,w)=>{ const o=offs(w); for(let x=Math.min(x0,x1); x<=Math.max(x0,x1); x++) for(const k of o) stamp(x,y+k); };
+  const vLine=(y0,y1,x,w)=>{ const o=offs(w); for(let y=Math.min(y0,y1); y<=Math.max(y0,y1); y++) for(const k of o) stamp(x+k,y); };
+
+  for(const e of edges){
+    const A=rooms[e.a], B=rooms[e.b];
+    let w = e.isCritical ? 3 : 2;
+    if(!e.isCritical && (rooms[e.a].type===TYPE.TREASURE || rooms[e.b].type===TYPE.TREASURE) && rng.chance(0.4)) w = 1;
+    const dx = Math.abs(A.cx-B.cx), dy = Math.abs(A.cy-B.cy);
+    const ovX = Math.min(A.cx+A.w/2, B.cx+B.w/2) - Math.max(A.cx-A.w/2, B.cx-B.w/2);
+    const ovY = Math.min(A.cy+A.h/2, B.cy+B.h/2) - Math.max(A.cy-A.h/2, B.cy-B.h/2);
+    if(ovX >= w+2 && dy > 0){ const x = Math.round((Math.max(A.cx-A.w/2,B.cx-B.w/2)+Math.min(A.cx+A.w/2,B.cx+B.w/2))/2); vLine(A.cy,B.cy,x,w); }
+    else if(ovY >= w+2 && dx > 0){ const y = Math.round((Math.max(A.cy-A.h/2,B.cy-B.h/2)+Math.min(A.cy+A.h/2,B.cy+B.h/2))/2); hLine(A.cx,B.cx,y,w); }
+    else if(rng.chance(0.5)){ hLine(A.cx,B.cx,A.cy,w); vLine(A.cy,B.cy,B.cx,w); }
+    else { vLine(A.cy,B.cy,A.cx,w); hLine(A.cx,B.cx,B.cy,w); }
+  }
+
+  for(let y=0;y<H;y++){
+    const row=y*W;
+    for(let x=0;x<W;x++){
+      if(grid[row+x]!==FLOOR) continue;
+      const ya=Math.max(0,y-1), yb=Math.min(H-1,y+1);
+      const xa=Math.max(0,x-1), xb=Math.min(W-1,x+1);
+      for(let ny=ya;ny<=yb;ny++){
+        const nrow=ny*W;
+        for(let nx=xa;nx<=xb;nx++){
+          const ni=nrow+nx;
+          if(grid[ni]===VOID) grid[ni]=WALL;
+        }
+      }
+    }
+  }
+
+  const doorway = new Uint8Array(W*H);
+  for(let y=0;y<H;y++){
+    const row=y*W;
+    for(let x=0;x<W;x++){
+      const c=row+x;
+      if(!corridor[c]) continue;
+      if((x<W-1 && roomId[c+1]>=0) || (x>0 && roomId[c-1]>=0) ||
+         (y<H-1 && roomId[c+W]>=0) || (y>0 && roomId[c-W]>=0)) doorway[c]=1;
+    }
+  }
+
+  /* -- 5.5 theme carving: liquid pockets, frozen lakes, arches -- */
+  /* Pockets replace single WALL cells with sunken liquid slots (POOL).
+     Connectivity is untouched: floor cells never change, and any VOID
+     exposed behind a pocket is backfilled with WALL. */
+  const pools = [];
+  if(TH.pools && TH.pools.amount > 0){
+    const nearDoorC = (x,y,d)=>{ for(let oy=-d;oy<=d;oy++) for(let ox=-d;ox<=d;ox++){
+      const nx=x+ox, ny=y+oy;
+      if(nx>=0&&ny>=0&&nx<W&&ny<H && doorway[idx(nx,ny)]) return true; } return false; };
+    const cand = [];
+    for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){
+      const c=idx(x,y);
+      if(grid[c]!==WALL || nearDoorC(x,y,2)) continue;
+      let nf=0;
+      if(grid[c+1]===FLOOR) nf++; if(grid[c-1]===FLOOR) nf++;
+      if(grid[c+W]===FLOOR) nf++; if(grid[c-W]===FLOOR) nf++;
+      if(nf===1) cand.push({x,y});
+    }
+    for(let i=cand.length-1;i>0;i--){ const j=rng.i(0,i); const t=cand[i]; cand[i]=cand[j]; cand[j]=t; }
+    const target = Math.round(cand.length * TH.pools.amount);
+    for(const s of cand){
+      if(pools.length >= target) break;
+      let close=false;
+      for(const p of pools) if(Math.max(Math.abs(p.x-s.x),Math.abs(p.y-s.y)) < 3){ close=true; break; }
+      if(close) continue;
+      grid[idx(s.x,s.y)] = POOL; pools.push({x:s.x, y:s.y});
+    }
+    for(const p of pools)
+      for(let oy=-1;oy<=1;oy++) for(let ox=-1;ox<=1;ox++){
+        const nx=p.x+ox, ny=p.y+oy;
+        if(nx>=0&&ny>=0&&nx<W&&ny<H && grid[idx(nx,ny)]===VOID) grid[idx(nx,ny)]=WALL;
+      }
+  }
+
+  /* Interior liquid pits: single floor cells sunk into lava/water/miasma.
+     Carved before BFS validation, so connectivity is still guaranteed;
+     interior-only + spacing >= 4 means a room can never be split. */
+  if(TH.pools && TH.pools.pits){
+    for(const r of rooms){
+      if((r.type!==TYPE.COMBAT && r.type!==TYPE.ELITE) || r.lake || r.grave) continue;
+      let n = Math.min(TH.pools.pits, Math.floor(r.w*r.h/45)+1), guard=0;
+      while(n>0 && guard++<40){
+        const x=rng.i(Math.floor(r.cx-r.w/2)+2, Math.ceil(r.cx+r.w/2)-2);
+        const y=rng.i(Math.floor(r.cy-r.h/2)+2, Math.ceil(r.cy+r.h/2)-2);
+        if(!inB(x,y)) continue;
+        const c=idx(x,y);
+        if(roomId[c]!==r.id || grid[c]!==FLOOR || doorway[c]) continue;
+        let ok=true;
+        for(let oy=-1;oy<=1 && ok;oy++) for(let ox=-1;ox<=1;ox++)
+          if(grid[idx(x+ox,y+oy)]!==FLOOR){ ok=false; break; }
+        if(ok) for(const p of pools) if(Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<4){ ok=false; break; }
+        if(!ok) continue;
+        grid[c]=POOL; pools.push({x,y}); n--;
+      }
+    }
+  }
+
+  /* Frozen lakes: interior floor cells of lake rooms stay walkable (FLOOR
+     for BFS) but are flagged so rendering swaps stone tiles for ice. */
+  const lakeMask = new Uint8Array(W*H);
+  const lakeCells = [];
+  for(const r of rooms){
+    if(!r.lake) continue;
+    for(let y=Math.floor(r.cy-r.h/2)+2; y<=Math.ceil(r.cy+r.h/2)-2; y++)
+      for(let x=Math.floor(r.cx-r.w/2)+2; x<=Math.ceil(r.cx+r.w/2)-2; x++){
+        if(!inB(x,y)) continue;
+        const c=idx(x,y);
+        if(roomId[c]!==r.id || grid[c]!==FLOOR || doorway[c]) continue;
+        let solid=false;
+        for(let oy=-1;oy<=1 && !solid;oy++) for(let ox=-1;ox<=1;ox++)
+          if(grid[idx(x+ox,y+oy)]!==FLOOR){ solid=true; break; }
+        if(!solid){ lakeMask[c]=1; lakeCells.push({x,y}); }
+      }
+  }
+
+  /* Doorway arches: group doorway cells into runs perpendicular to the
+     corridor axis; one arch frame per run of width <= 3. */
+  const arches = [];
+  { const aseen = new Uint8Array(W*H);
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+      const c=idx(x,y);
+      if(!doorway[c] || aseen[c]) continue;
+      let rx=0, ry=0;
+      if(x<W-1 && roomId[c+1]>=0) rx=1; else if(x>0 && roomId[c-1]>=0) rx=-1;
+      else if(y<H-1 && roomId[c+W]>=0) ry=1; else ry=-1;
+      const px = rx===0 ? 1 : 0, py = rx===0 ? 0 : 1;
+      let x0=x, y0=y, x1=x, y1=y;
+      while(inB(x0-px,y0-py) && doorway[idx(x0-px,y0-py)] && !aseen[idx(x0-px,y0-py)]){ x0-=px; y0-=py; }
+      while(inB(x1+px,y1+py) && doorway[idx(x1+px,y1+py)] && !aseen[idx(x1+px,y1+py)]){ x1+=px; y1+=py; }
+      let len=0;
+      for(let ax=x0, ay=y0;; ax+=px, ay+=py){ aseen[idx(ax,ay)]=1; len++; if(ax===x1 && ay===y1) break; }
+      if(len<=3) arches.push({x:(x0+x1)/2, y:(y0+y1)/2, px, py, len});
+    }
+  }
+
+  /* -- 6. BFS field + validation -- */
+  const bfs = new Int16Array(W*H).fill(-1);
+  const ei = idx(rooms[entrance].cx, rooms[entrance].cy);
+  const total = W*H;
+  let floorTotal=0; for(let i=0;i<total;i++) if(grid[i]===FLOOR) floorTotal++;
+  let reach=0, maxBfs=0;
+  if(grid[ei]===FLOOR){
+    const q = new Int32Array(floorTotal); let qh=0, qt=0;
+    q[qt++]=ei; bfs[ei]=0; reach=1;
+    while(qh<qt){
+      const c=q[qh++], x=c%W, b=bfs[c]+1;
+      let n;
+      if(x>0       && grid[n=c-1]===FLOOR && bfs[n]<0){ bfs[n]=b; q[qt++]=n; reach++; }
+      if(x<W-1     && grid[n=c+1]===FLOOR && bfs[n]<0){ bfs[n]=b; q[qt++]=n; reach++; }
+      if(c>=W      && grid[n=c-W]===FLOOR && bfs[n]<0){ bfs[n]=b; q[qt++]=n; reach++; }
+      if(c<total-W && grid[n=c+W]===FLOOR && bfs[n]<0){ bfs[n]=b; q[qt++]=n; reach++; }
+    }
+    maxBfs = bfs[q[qt-1]];  /* FIFO: last enqueued cell is farthest */
+  }
+  const valid = reach === floorTotal && floorTotal > 0;
+
+  /* -- 7. decoration (pure data) -- */
+  const props=[], spawns=[];
+  const occ = new Uint8Array(W*H);
+  const nearDoor = (x,y,d)=>{ for(let oy=-d;oy<=d;oy++) for(let ox=-d;ox<=d;ox++)
+    if(inB(x+ox,y+oy) && doorway[idx(x+ox,y+oy)]) return true; return false; };
+  const interior = (x,y)=>{ for(let oy=-1;oy<=1;oy++) for(let ox=-1;ox<=1;ox++)
+    if(!inB(x+ox,y+oy) || grid[idx(x+ox,y+oy)]!==FLOOR) return false; return true; };
+  const put = (kind,x,y,rot,scale,rid)=>{ props.push({kind,x,y,rot:rot||0,scale:scale||1,roomId:rid}); occ[idx(x,y)]=1; };
+
+  for(const r of rooms){
+    const cix = idx(r.cx, r.cy);
+    if(r.type===TYPE.ENTRANCE) put('ring', r.cx, r.cy, 0, 1, r.id);
+    if(r.type===TYPE.BOSS){
+      put('bossCrystal', r.cx, r.cy, rng.f(0,6.28), 1, r.id);
+      const rr = Math.max(2.5, Math.min(r.w,r.h)/2 - 2), a0 = rng.f(0,1);
+      for(let k=0;k<6;k++){
+        const a = a0 + k*Math.PI/3;
+        const bx = Math.round(r.cx + Math.cos(a)*rr), by = Math.round(r.cy + Math.sin(a)*rr);
+        if(inB(bx,by) && grid[idx(bx,by)]===FLOOR && !occ[idx(bx,by)] && !nearDoor(bx,by,1)) put('brazier',bx,by,0,1,r.id);
+      }
+    }
+    if(r.type===TYPE.TREASURE && grid[cix]===FLOOR) put('chest', r.cx, r.cy, rng.i(0,3)*Math.PI/2, 1, r.id);
+    if(r.type===TYPE.SHRINE && grid[cix]===FLOOR) put('shrineCrystal', r.cx, r.cy, rng.f(0,6.28), 1, r.id);
+
+    if((r.type===TYPE.COMBAT || r.type===TYPE.ELITE) && Math.min(r.w,r.h)>=10 && r.shape!=='ellipse' && !r.grave && !r.lake){
+      const step = Math.min(r.w,r.h) >= 14 ? 4 : 3;
+      for(let y=Math.ceil(r.cy-r.h/2)+2; y<=r.cy+r.h/2-2; y++)
+        for(let x=Math.ceil(r.cx-r.w/2)+2; x<=r.cx+r.w/2-2; x++){
+          if(((x-r.cx)%step)!==0 || ((y-r.cy)%step)!==0) continue;
+          if(x===r.cx && y===r.cy) continue;
+          if(interior(x,y) && !occ[idx(x,y)] && !nearDoor(x,y,2)) put('pillar',x,y,0,rng.f(0.94,1.06),r.id);
+        }
+    }
+    if(r.grave){
+      for(let y=Math.ceil(r.cy-r.h/2)+2; y<=r.cy+r.h/2-2; y+=2)
+        for(let x=Math.ceil(r.cx-r.w/2)+2; x<=r.cx+r.w/2-2; x+=2){
+          if(Math.abs(x-r.cx)<=1 && Math.abs(y-r.cy)<=1) continue;
+          if(interior(x,y) && !occ[idx(x,y)] && !nearDoor(x,y,2) && rng.chance(0.8))
+            put('grave', x, y, rng.f(-0.3,0.3), rng.f(0.85,1.15), r.id);
+        }
+      if(Math.min(r.w,r.h)>=10 && grid[cix]===FLOOR && !occ[cix])
+        put('sarco', r.cx, r.cy, rng.chance(0.5)?0:Math.PI/2, 1, r.id);
+      let cd=4;
+      while(cd-->0){
+        const x=rng.i(Math.floor(r.cx-r.w/2)+1, Math.ceil(r.cx+r.w/2)-1);
+        const y=rng.i(Math.floor(r.cy-r.h/2)+1, Math.ceil(r.cy+r.h/2)-1);
+        if(inB(x,y) && roomId[idx(x,y)]===r.id && grid[idx(x,y)]===FLOOR && !occ[idx(x,y)])
+          put('candle', x, y, 0, rng.f(0.85,1.2), r.id);
+      }
+    }
+    if(r.type===TYPE.COMBAT || r.type===TYPE.ELITE || r.type===TYPE.BOSS){
+      let area=0;
+      for(let y=Math.floor(r.cy-r.h/2); y<=Math.ceil(r.cy+r.h/2); y++)
+        for(let x=Math.floor(r.cx-r.w/2); x<=Math.ceil(r.cx+r.w/2); x++)
+          if(inB(x,y) && roomId[idx(x,y)]===r.id) area++;
+      let count = Math.round((area/18) * (0.5 + r.difficulty));
+      if(r.type===TYPE.ELITE) count = Math.max(2, Math.round(count*0.6));
+      if(r.type===TYPE.BOSS)  count = rng.i(2,3);
+      const tier = r.type===TYPE.ELITE ? 3 : Math.max(1, Math.ceil(r.difficulty*3));
+      let guard=0;
+      while(count>0 && guard++<220){
+        const x=rng.i(Math.floor(r.cx-r.w/2)+1, Math.ceil(r.cx+r.w/2)-1);
+        const y=rng.i(Math.floor(r.cy-r.h/2)+1, Math.ceil(r.cy+r.h/2)-1);
+        if(!inB(x,y)) continue;
+        const c=idx(x,y);
+        if(roomId[c]===r.id && grid[c]===FLOOR && !occ[c] && !doorway[c] && !lakeMask[c]){
+          spawns.push({x,y,tier,roomId:r.id}); occ[c]=1; count--;
+        }
+      }
+    }
+  }
+  const torchCand=[];
+  for(let y=0;y<H;y++){
+    const row=y*W;
+    for(let x=0;x<W;x++){
+      const c=row+x;
+      if(grid[c]!==WALL) continue;
+      if(x<W-1 && grid[c+1]===FLOOR)      torchCand.push({x,y,dx:1,dy:0});
+      else if(x>0 && grid[c-1]===FLOOR)   torchCand.push({x,y,dx:-1,dy:0});
+      else if(y<H-1 && grid[c+W]===FLOOR) torchCand.push({x,y,dx:0,dy:1});
+      else if(y>0 && grid[c-W]===FLOOR)   torchCand.push({x,y,dx:0,dy:-1});
+    }
+  }
+  for(let i=torchCand.length-1;i>0;i--){ const j=rng.i(0,i); const t=torchCand[i]; torchCand[i]=torchCand[j]; torchCand[j]=t; }
+  const torches=[];
+  for(const c of torchCand){
+    let ok=true;
+    for(const t of torches) if(Math.max(Math.abs(t.x-c.x),Math.abs(t.y-c.y))<4){ ok=false; break; }
+    if(ok) torches.push(c);
+  }
+  for(let y=0;y<H;y++){
+    const row=y*W;
+    for(let x=0;x<W;x++){
+      const c=row+x;
+      if(grid[c]!==FLOOR || occ[c] || doorway[c] || lakeMask[c]) continue;
+      const rid = roomId[c];
+      const diff = rid>=0 ? rooms[rid].difficulty : 0.5;
+      let p = params.decorDensity * 0.045 * (1.25 - 0.6*diff);
+      if(corridor[c]) p *= 0.45;
+      if(rng.chance(p)) props.push({kind:'debris',x,y,rot:rng.f(0,6.28),scale:rng.f(0.6,1.35),roomId:rid,v:rng.i(0,2)});
+    }
+  }
+
+  /* -- 7.5 theme prop sweeps -- */
+  const floorDir = (x,y)=>{
+    const c=idx(x,y);
+    if(x<W-1 && grid[c+1]===FLOOR) return [1,0];
+    if(x>0 && grid[c-1]===FLOOR) return [-1,0];
+    if(y<H-1 && grid[c+W]===FLOOR) return [0,1];
+    if(y>0 && grid[c-W]===FLOOR) return [0,-1];
+    return null;
+  };
+  if(TH.icicles){
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+      if(grid[idx(x,y)]!==WALL) continue;
+      const d = floorDir(x,y);
+      if(d && rng.chance(0.06 + 0.08*params.decorDensity))
+        props.push({kind:'icicle',x,y,dx:d[0],dy:d[1],rot:rng.f(0,6.28),scale:rng.f(0.7,1.3)});
+    }
+    for(const lc of lakeCells)
+      if(rng.chance(0.05)) props.push({kind:'shardIce',x:lc.x,y:lc.y,rot:rng.f(0,6.28),scale:rng.f(0.6,1.2)});
+  }
+  if(TH.roots){
+    const sites=[];
+    for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){
+      if(grid[idx(x,y)]!==WALL) continue;
+      const d = floorDir(x,y);
+      if(d && roomId[idx(x+d[0],y+d[1])]>=0) sites.push({x,y,dx:d[0],dy:d[1]});
+    }
+    for(let i=sites.length-1;i>0;i--){ const j=rng.i(0,i); const t=sites[i]; sites[i]=sites[j]; sites[j]=t; }
+    const breaches=[];
+    for(const s of sites){
+      if(breaches.length>=5) break;
+      let close=false;
+      for(const b of breaches) if(Math.max(Math.abs(b.x-s.x),Math.abs(b.y-s.y))<7){ close=true; break; }
+      if(!close) breaches.push(s);
+    }
+    const mossMask = new Uint8Array(W*H);
+    for(const b of breaches){
+      props.push({kind:'roots',x:b.x,y:b.y,dx:b.dx,dy:b.dy,rot:0,scale:rng.f(0.9,1.2)});
+      for(let oy=-2;oy<=2;oy++) for(let ox=-2;ox<=2;ox++){
+        const nx=b.x+ox, ny=b.y+oy;
+        if(!inB(nx,ny)) continue;
+        const c=idx(nx,ny);
+        if(grid[c]===FLOOR && !mossMask[c] && rng.chance(0.75)){
+          mossMask[c]=1; props.push({kind:'moss',x:nx,y:ny,rot:rng.f(0,6.28),scale:rng.f(0.7,1.4)});
+        }
+      }
+    }
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+      const c=idx(x,y);
+      if(grid[c]!==FLOOR || mossMask[c] || lakeMask[c]) continue;
+      let nw=0;
+      if(x<W-1 && grid[c+1]===WALL) nw++; if(x>0 && grid[c-1]===WALL) nw++;
+      if(y<H-1 && grid[c+W]===WALL) nw++; if(y>0 && grid[c-W]===WALL) nw++;
+      if(nw>0 && rng.chance(0.12*params.decorDensity)){
+        mossMask[c]=1; props.push({kind:'moss',x,y,rot:rng.f(0,6.28),scale:rng.f(0.6,1.3)});
+      }
+    }
+  }
+  if(TH.bones){
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+      const c=idx(x,y);
+      if(grid[c]!==FLOOR || occ[c] || doorway[c] || corridor[c]) continue;
+      const rid = roomId[c];
+      if(rid>=0 && rooms[rid].depth>1 && rng.chance(0.018 + 0.02*params.decorDensity))
+        props.push({kind:'bones',x,y,rot:rng.f(0,6.28),scale:rng.f(0.8,1.2),roomId:rid});
+    }
+  }
+  /* liquid veins: crack decals anchored to pool edges so they read as heat/
+     rot radiating FROM the liquid into the surrounding stone, never floating
+     mid-room. Frost gets pale fracture lines around lake shores. */
+  { const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+    if(TH.pools && (TH.pools.mode===0 || TH.pools.mode===3)){
+      const pv = TH.pools.mode===0 ? 0.8 : 0.45;
+      for(const p of pools)
+        for(const [dx,dy] of DIRS){
+          const nx=p.x+dx, ny=p.y+dy;
+          if(!inB(nx,ny) || grid[idx(nx,ny)]!==FLOOR) continue;
+          if(rng.chance(pv))
+            props.push({kind:'crack',x:nx,y:ny,dx,dy,rot:rng.f(0,6.28),scale:rng.f(0.9,1.5)});
+        }
+    }
+    if(TH.lakes){
+      for(const lc of lakeCells)
+        for(const [dx,dy] of DIRS){
+          const nx=lc.x+dx, ny=lc.y+dy;
+          if(!inB(nx,ny)) continue;
+          const c2 = idx(nx,ny);
+          if(grid[c2]!==FLOOR || lakeMask[c2]) continue;
+          if(rng.chance(0.3))
+            props.push({kind:'crack',x:nx,y:ny,dx,dy,rot:rng.f(0,6.28),scale:rng.f(0.7,1.2),ice:1});
+        }
+    }
+  }
+  for(const r of rooms){
+    if(r.type!==TYPE.ELITE && r.type!==TYPE.BOSS) continue;
+    const cand=[];
+    for(let y=Math.floor(r.cy-r.h/2)-1; y<=Math.ceil(r.cy+r.h/2)+1; y++)
+      for(let x=Math.floor(r.cx-r.w/2)-1; x<=Math.ceil(r.cx+r.w/2)+1; x++){
+        if(!inB(x,y) || grid[idx(x,y)]!==WALL) continue;
+        const d = floorDir(x,y);
+        if(d && roomId[idx(x+d[0],y+d[1])]===r.id) cand.push({x,y,dx:d[0],dy:d[1]});
+      }
+    for(let i=cand.length-1;i>0;i--){ const j=rng.i(0,i); const t=cand[i]; cand[i]=cand[j]; cand[j]=t; }
+    const placed=[];
+    for(const s of cand){
+      if(placed.length >= (r.type===TYPE.BOSS?4:2)) break;
+      let close=false;
+      for(const p of placed) if(Math.max(Math.abs(p.x-s.x),Math.abs(p.y-s.y))<4){ close=true; break; }
+      if(!close){ placed.push(s); props.push({kind:'banner',x:s.x,y:s.y,dx:s.dx,dy:s.dy,rot:0,scale:1}); }
+    }
+  }
+
+  const loops = edges.filter(e=>e.isLoop).length;
+  return {
+    valid, params, seed, name:dungeonName(rng, TH),
+    W,H, grid, roomId, corridor, doorway, bfs, maxBfs,
+    rooms, edges, entrance, boss, maxDepth,
+    props, spawns, torches, pools, lakeCells, lakeMask, arches,
+    stats:{ rooms:N, edges:edges.length, loops, critLen, floorTiles:floorTotal, reach, genMs:0, attempts:1 }
+  };
+}
+
+
+const _now = () => (typeof performance!=='undefined' && performance.now) ? performance.now() : Date.now();
+
+/** Žemo lygio API (originalūs parametrų vardai). */
+function generateDungeon(params){
+  const t0 = _now();
+  let attempt = 0, seed = params.seed >>> 0, d = null;
+  while(attempt < 5){
+    d = tryGenerate(seed, params);
+    if(d.valid) break;
+    seed = (Math.imul(seed, 9301) + 49297) >>> 0; attempt++;
+  }
+  d.stats.genMs = _now() - t0;
+  d.stats.attempts = attempt + 1;
+  return d;
+}
+
+/**
+ * Pagrindinis API.
+ * @param {object} p
+ * @param {number} [p.seka=1]        sėkla (uint32)
+ * @param {number} [p.kambariai=24]  kambarių skaičius (6–60)
+ * @param {number} [p.kilpos=0.18]   kilpų tikimybė (0 – medis, 0.5 – daug ratų)
+ * @param {number} [p.dekoras=1]     dekoracijų tankis (0–2)
+ * @param {string} [p.tema='ola']    ola | lava | ledas | katakombos | samanos
+ */
+function generuoti(p = {}){
+  const params = {
+    seed: (p.seka ?? 1) >>> 0,
+    roomCount: Math.max(6, Math.min(60, Math.round(p.kambariai ?? 24))),
+    loopChance: p.kilpos ?? 0.18,
+    decorDensity: p.dekoras ?? 1,
+    themeKey: TEMOS[p.tema] ? p.tema : 'ola'
+  };
+  return generateDungeon(params);
+}
+
+/** Dienos sėkla – visiems žaidėjams tą dieną tas pats požemis (YYYYMMDD). */
+function dienosSeka(data = new Date()){
+  return data.getFullYear()*10000 + (data.getMonth()+1)*100 + data.getDate();
+}
+
+/** Tinklelio kontrolinė suma (FNV-1a) – JS ir GDScript sutapimo testui. */
+function kontrSuma(d){
+  let h = 0x811c9dc5;
+  for(let i=0;i<d.grid.length;i++){ h ^= d.grid[i]; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+
+/** Tekstinis vaizdas derinimui: # siena, . grindys, ~ bala, E/B – įėjimas/bosas. */
+function iTeksta(d){
+  const ch = [' ', '.', '#', '~'];
+  const rows = [];
+  for(let y=0;y<d.H;y++){
+    let s=''; for(let x=0;x<d.W;x++) s += ch[d.grid[y*d.W+x]];
+    rows.push(s.split(''));
+  }
+  const E=d.rooms[d.entrance], B=d.rooms[d.boss];
+  rows[E.cy][E.cx]='E'; rows[B.cy][B.cx]='B';
+  return rows.map(r=>r.join('')).join('\n');
+}
+
+const ROLIU = {iejimas:['Įėjimas (Aukuras / startas)','#3fd0bb'],kova:['Kova','#8f95a3'],elitas:['Elitas (stiprūs priešai)','#9b6cf0'],
+  lobis:['Lobis (skrynia, monetos)','#d9a441'],aukuras:['Šventykla (legenda, draugas)','#5a8fe8'],bosas:['Bosas (tvirtovė, prizas)','#d8433a']};
+const SPALVOS = {
+  ola:{grindys:'#8a8f9c',koridorius:'#6d7380',siena:'#3a3d45',bala:'#000',ugnis:'#ffa640'},
+  lava:{grindys:'#7a685c',koridorius:'#614f44',siena:'#3b2d25',bala:'#ff5a1f',ugnis:'#ff8c26'},
+  ledas:{grindys:'#93a0b2',koridorius:'#78848f',siena:'#40506a',bala:'#7fc4ff',ugnis:'#86d9ff',ezeras:'#bfe4ff'},
+  katakombos:{grindys:'#7c8276',koridorius:'#62685c',siena:'#33382f',bala:'#41602c',ugnis:'#8fe05a'},
+  samanos:{grindys:'#848e7e',koridorius:'#6a7560',siena:'#384234',bala:'#2fa38a',ugnis:'#62e0a8'}
+};
+const $ = id => document.getElementById(id);
+const cv = $('c'), cx = cv.getContext('2d');
+let D = null;
+const st = {seka:20261202, tema:'lava', kamb:24, kilp:18};
+try{ Object.assign(st, JSON.parse(localStorage.getItem('pozGen')||'{}')); }catch(e){}
+
+$('tema').innerHTML = TEMU_RAKTAI.map(k=>`<option value="${k}">${TEMOS[k].pavadinimas}</option>`).join('');
+$('leg').innerHTML = Object.values(ROLIU).map(([t,c])=>`<li><i style="background:${c}"></i>${t}</li>`).join('');
+
+function sinchr(){
+  $('seka').value=st.seka; $('tema').value=st.tema; $('kamb').value=st.kamb; $('kilp').value=st.kilp;
+  $('kv').textContent=st.kamb; $('lv').textContent=st.kilp+' %';
+}
+function kurti(){
+  sinchr();
+  try{ localStorage.setItem('pozGen', JSON.stringify(st)); }catch(e){}
+  D = generuoti({seka:st.seka, kambariai:st.kamb, kilpos:st.kilp/100, tema:st.tema});
+  $('vardas').textContent = D.name;
+  const s=D.stats, liko=[['Kambariai',s.rooms],['Kilpos',s.loops],['Kelias',s.critLen+' k.'],['Padarai',D.spawns.length],['Deglai',D.torches.length],['Sukurta',s.genMs.toFixed(0)+' ms']];
+  $('stat').innerHTML = liko.map(([a,b])=>`<div><b>${b}</b><span>${a}</span></div>`).join('');
+  piesti();
+}
+function piesti(){
+  if(!D) return;
+  const dpr=Math.min(2,window.devicePixelRatio||1), W=cv.clientWidth, H=cv.clientHeight;
+  cv.width=W*dpr; cv.height=H*dpr; cx.setTransform(dpr,0,0,dpr,0,0);
+  cx.fillStyle='#0d0b0a'; cx.fillRect(0,0,W,H);
+  const k=Math.min((W-16)/D.W,(H-16)/D.H), ox=(W-D.W*k)/2, oy=(H-D.H*k)/2, P=SPALVOS[st.tema];
+  const X=x=>ox+x*k, Y=y=>oy+y*k;
+  const rodBfs=$('rBfs').checked;
+  for(let y=0;y<D.H;y++) for(let x=0;x<D.W;x++){
+    const i=y*D.W+x, g=D.grid[i]; if(!g) continue;
+    let c;
+    if(g===2) c=P.siena;
+    else if(g===3) c=P.bala;
+    else if(rodBfs && D.bfs[i]>=0){ const t=D.bfs[i]/Math.max(1,D.maxBfs); c=`hsl(${200-170*t} 70% ${60-25*t}%)`; }
+    else if(D.lakeMask[i]) c=P.ezeras;
+    else if(D.corridor[i]) c=P.koridorius;
+    else { const r=D.rooms[D.roomId[i]]; c=P.grindys; if(r && r.type!=='kova'){ cx.fillStyle=P.grindys; cx.fillRect(X(x),Y(y),k+.5,k+.5); cx.globalAlpha=.55; c=ROLIU[r.type][1]; } }
+    cx.fillStyle=c; cx.fillRect(X(x),Y(y),k+.5,k+.5); cx.globalAlpha=1;
+  }
+  const C=r=>[X(r.cx+.5),Y(r.cy+.5)];
+  if($('rGraf').checked){
+    cx.lineWidth=Math.max(1,k*.18); cx.setLineDash([k*.6,k*.5]); cx.strokeStyle='rgba(255,255,255,.35)';
+    for(const e of D.edges){ if(e.isCritical && $('rKel').checked) continue; const [a,b]=[C(D.rooms[e.a]),C(D.rooms[e.b])]; cx.beginPath(); cx.moveTo(...a); cx.lineTo(...b); cx.stroke(); }
+    cx.setLineDash([]);
+  }
+  if($('rKel').checked){
+    cx.lineWidth=Math.max(2,k*.35); cx.strokeStyle='#e9b949'; cx.lineCap='round';
+    for(const e of D.edges){ if(!e.isCritical) continue; const [a,b]=[C(D.rooms[e.a]),C(D.rooms[e.b])]; cx.beginPath(); cx.moveTo(...a); cx.lineTo(...b); cx.stroke(); }
+  }
+  for(const t of D.torches){
+    const gx=X(t.x+.5+t.dx*.45), gy=Y(t.y+.5+t.dy*.45), gr=cx.createRadialGradient(gx,gy,0,gx,gy,k*2.2);
+    gr.addColorStop(0,P.ugnis+'cc'); gr.addColorStop(1,P.ugnis+'00'); cx.fillStyle=gr; cx.fillRect(gx-k*2.2,gy-k*2.2,k*4.4,k*4.4);
+  }
+  if($('rDek').checked){
+    const SP={pillar:'#c9c2b4',grave:'#9aa38c',sarco:'#b9a88a',candle:'#ffd27a',chest:'#e9b949',brazier:'#ff7a2a',bones:'#e8e0cc',moss:'#4f9a5a',roots:'#6b4a2a',icicle:'#dff3ff',banner:'#b8322a',crack:'#ff8a3a',shardIce:'#e8f8ff',debris:'#5d5750',ring:'#3fd0bb',bossCrystal:'#ff4a4a',shrineCrystal:'#7fb0ff'};
+    for(const p of D.props){
+      const big=['chest','bossCrystal','shrineCrystal','ring','sarco'].includes(p.kind), s=k*(big?.8:p.kind==='debris'?.3:.45);
+      cx.fillStyle=SP[p.kind]||'#fff'; cx.globalAlpha=p.kind==='debris'||p.kind==='moss'?.6:1;
+      cx.beginPath(); if(big){ cx.save(); cx.translate(X(p.x+.5),Y(p.y+.5)); cx.rotate(Math.PI/4); cx.fillRect(-s/2,-s/2,s,s); cx.restore(); }
+      else { cx.arc(X(p.x+.5),Y(p.y+.5),s/2,0,7); cx.fill(); }
+    }
+    cx.globalAlpha=1;
+  }
+  if($('rPad').checked){
+    const T=['#f2d24b','#f28a2b','#e8412e'];
+    for(const s of D.spawns){ cx.fillStyle=T[s.tier-1]; cx.strokeStyle='#000'; cx.lineWidth=1; cx.beginPath(); cx.arc(X(s.x+.5),Y(s.y+.5),k*.38,0,7); cx.fill(); cx.stroke(); }
+  }
+  const zym=(r,t,c)=>{ const [a,b]=C(r), fs=Math.max(13,Math.min(20,k*2.2)); cx.font=`700 ${fs}px "Alegreya Sans",sans-serif`;
+    const w=cx.measureText(t).width+12; cx.fillStyle='rgba(0,0,0,.75)'; cx.fillRect(a-w/2,b-fs*2.2,w,fs+8); cx.fillStyle=c; cx.textAlign='center'; cx.fillText(t,a,b-fs*2.2+fs); };
+  zym(D.rooms[D.entrance],'Įėjimas','#7ff0dc'); zym(D.rooms[D.boss],'Bosas','#ff8a7a');
+}
+const keisti=(raktas,v)=>{ st[raktas]=v; kurti(); };
+$('seka').addEventListener('change',e=>keisti('seka',(parseInt(e.target.value,10)||0)>>>0));
+$('tema').addEventListener('change',e=>keisti('tema',e.target.value));
+$('kamb').addEventListener('input',e=>keisti('kamb',+e.target.value));
+$('kilp').addEventListener('input',e=>keisti('kilp',+e.target.value));
+$('kitas').addEventListener('click',()=>keisti('seka',(Math.random()*4294967295)>>>0));
+$('diena').addEventListener('click',()=>keisti('seka',dienosSeka()));
+$('kopij').addEventListener('click',async()=>{ const b=$('kopij'); try{ await navigator.clipboard.writeText(String(st.seka)); b.textContent='Nukopijuota'; }catch(e){ b.textContent='Sėkla: '+st.seka; } setTimeout(()=>b.textContent='Kopijuoti sėklą',1800); });
+for(const id of ['rGraf','rKel','rPad','rDek','rBfs']) $(id).addEventListener('change',piesti);
+const ro=new ResizeObserver(piesti); ro.observe(cv);
+kurti();
+}
+</script>
+</body>
+</html>
